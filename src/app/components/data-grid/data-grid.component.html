@@ -1,0 +1,158 @@
+<!-- Error state -->
+@if (error(); as errorMsg) {
+  <div class="error-banner">
+    <div class="error-content">
+      <svg viewBox="0 0 20 20" fill="currentColor" class="error-icon">
+        <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+      </svg>
+      <span>{{ errorMsg }}</span>
+      <button class="retry-btn" (click)="retry()">
+        <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14">
+          <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd"/>
+        </svg>
+        Retry
+      </button>
+    </div>
+  </div>
+}
+
+<!-- First-load spinner -->
+@if (loading() && allRows().length === 0) {
+  <div class="initial-loader">
+    <div class="spinner"></div>
+    <p class="loader-text">Loading starships from SWAPI…</p>
+  </div>
+} @else {
+  <!-- Search toolbar -->
+  <div class="search-toolbar">
+    <div class="search-box">
+      <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="8.5" cy="8.5" r="5.5"/>
+        <line x1="13" y1="13" x2="18" y2="18"/>
+      </svg>
+      <input
+        type="text"
+        placeholder="Search by name, model, manufacturer…"
+        [value]="searchTerm()"
+        (input)="onSearchInput($event)"
+        class="search-input"
+      />
+      @if (searchTerm()) {
+        <button class="clear-btn" (click)="clearSearch()">✕</button>
+      }
+    </div>
+    <span class="row-count">{{ displayRows().length }} starships</span>
+  </div>
+
+  <!-- Scrollable grid container -->
+  <div class="grid-container" #scrollContainer>
+    <div class="table-wrapper" [style.min-width.px]="totalTableWidth()">
+      <table class="data-table">
+        <!-- Header -->
+        <thead>
+          <tr>
+            @for (col of columns(); track col.key; let i = $index) {
+              <th
+                [style.width.px]="col.width"
+                [style.min-width.px]="col.minWidth"
+                [style.text-align]="col.align"
+                [class.sortable]="col.sortable"
+                [class.sorted]="isSorted(col.key)"
+                (click)="col.sortable ? toggleSort(col.key) : null"
+                [appColumnResize]="true"
+                [columnIndex]="i"
+                [minWidth]="col.minWidth"
+                (resized)="col.resizable ? onColumnResized($event) : null"
+              >
+                <div class="th-content">
+                  <span class="th-label">{{ col.label }}</span>
+                  @if (col.sortable) {
+                    <span class="sort-icon" [class.active]="isSorted(col.key)">
+                      {{ getSortIcon(col.key) }}
+                    </span>
+                  }
+                  @if (col.editable) {
+                    <svg class="edit-hint" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" opacity="0.4">
+                      <path d="M12.854.146a.5.5 0 0 0-.707 0L10.5 1.793 14.207 5.5l1.647-1.646a.5.5 0 0 0 0-.708l-3-3zM13.5 6.207L9.793 2.5 3.5 8.793V12.5h3.707l6.293-6.293zM1 13.5V16h14.5v-1H2.5v-1.5H1z"/>
+                    </svg>
+                  }
+                </div>
+              </th>
+            }
+          </tr>
+        </thead>
+
+        <!-- Body -->
+        <tbody>
+          @for (row of displayRows(); track row.id) {
+            <tr>
+              @for (col of columns(); track col.key) {
+                <td
+                  [style.width.px]="col.width"
+                  [style.min-width.px]="col.minWidth"
+                  [style.text-align]="col.align"
+                  [class.editable-cell]="col.editable"
+                  [class.name-col]="col.key === 'name'"
+                >
+                  @if (col.editable) {
+                    <!-- Editable cell -->
+                    @if (isEditing(row.id, col.key)) {
+                      <input
+                        type="text"
+                        class="cell-input"
+                        [value]="editValue()"
+                        (input)="editValue.set($any($event.target).value)"
+                        (keydown.enter)="confirmEdit(row)"
+                        (keydown.escape)="cancelEdit()"
+                        (blur)="confirmEdit(row)"
+                        autofocus
+                      />
+                    } @else {
+                      <div class="cell-editable" (click)="startEdit(row, col.key)">
+                        @if ($any(row)[col.key]) {
+                          <span class="cell-value">{{ $any(row)[col.key] }}</span>
+                        } @else {
+                          <span class="cell-placeholder">Add status…</span>
+                        }
+                        <svg class="edit-icon" viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
+                          <path d="M12.854.146a.5.5 0 0 0-.707 0L10.5 1.793 14.207 5.5l1.647-1.646a.5.5 0 0 0 0-.708l-3-3zM13.5 6.207L9.793 2.5 3.5 8.793V12.5h3.707l6.293-6.293zM1 13.5V16h14.5v-1H2.5v-1.5H1z"/>
+                        </svg>
+                      </div>
+                    }
+                  } @else {
+                    <!-- Read-only cell -->
+                    <span [class.mono]="col.align === 'right'">{{ formatValue($any(row)[col.key], col.key) }}</span>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      <!-- Empty state -->
+      @if (displayRows().length === 0 && !loading()) {
+        <div class="empty-state">
+          <svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3">
+            <circle cx="32" cy="28" r="20"/>
+            <line x1="46" y1="42" x2="58" y2="54"/>
+          </svg>
+          <p class="empty-title">No starships found</p>
+          <p class="empty-sub">Try adjusting your search term</p>
+          @if (searchTerm()) {
+            <button class="clear-search-btn" (click)="clearSearch()">Clear search</button>
+          }
+        </div>
+      }
+
+      <!-- End-of-list indicator (no more pages) -->
+      @if (!hasMore() && displayRows().length > 0 && !searchTerm()) {
+        <div class="end-indicator">
+          <span class="end-line"></span>
+          <span class="end-text">All {{ displayRows().length }} starships loaded</span>
+          <span class="end-line"></span>
+        </div>
+      }
+    </div>
+  </div>
+}
